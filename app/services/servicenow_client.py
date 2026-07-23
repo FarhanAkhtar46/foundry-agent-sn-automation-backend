@@ -44,6 +44,17 @@ class ServiceNowClient:
         "u_authenticated_user_upn"
     )
 
+    CATALOG_TASK_TRACKING_FIELDS = (
+        "sys_id,"
+        "number,"
+        "u_foundry_processed,"
+        "u_foundry_job_id,"
+        "u_foundry_correlation_id,"
+        "u_foundry_decision,"
+        "u_foundry_last_status,"
+        "u_authenticated_user_upn"
+    )
+
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         self.base_url = settings.SERVICENOW_INSTANCE_URL.rstrip("/")
         self._client = client
@@ -513,6 +524,162 @@ class ServiceNowClient:
                 "incident_sys_id=%s missing_or_empty=%s. "
                 "Check actual ServiceNow column names, ACLs, and table placement.",
                 incident_sys_id,
+                missing_or_empty,
+            )
+
+        return verify_result or patch_result_dict
+
+    # ===============================
+    # Catalog task (sc_task) support — DL creation automation path
+    # ===============================
+
+    async def get_catalog_task(self, task_sys_id: str) -> dict[str, Any]:
+        result = await self._request("GET", f"/api/now/table/sc_task/{task_sys_id}")
+        return result if isinstance(result, dict) else {}
+
+    async def get_catalog_task_by_number(self, task_number: str) -> dict[str, Any]:
+        result = await self._request(
+            "GET",
+            "/api/now/table/sc_task",
+            params={
+                "sysparm_query": f"number={task_number}",
+                "sysparm_limit": "1",
+                "sysparm_display_value": "true",
+            },
+        )
+
+        if isinstance(result, list) and result:
+            return result[0]
+
+        if isinstance(result, dict):
+            items = result.get("result")
+            if isinstance(items, list) and items:
+                return items[0]
+
+        raise ResourceNotFoundError(f"Catalog task not found for number: {task_number}")
+
+    async def add_catalog_task_comment(self, task_sys_id: str, comment: str) -> dict[str, Any]:
+        return await self.update_catalog_task(task_sys_id, {"comments": comment})
+
+    async def add_catalog_task_work_note(self, task_sys_id: str, note: str) -> dict[str, Any]:
+        return await self.update_catalog_task(task_sys_id, {"work_notes": note})
+
+    async def update_catalog_task(
+        self,
+        task_sys_id: str,
+        fields: dict[str, Any],
+    ) -> dict[str, Any]:
+        result = await self._request(
+            "PATCH",
+            f"/api/now/table/sc_task/{task_sys_id}",
+            json=fields,
+        )
+
+        return result if isinstance(result, dict) else {}
+
+    async def close_catalog_task(
+        self,
+        task_sys_id: str,
+        state: str,
+        close_notes: str,
+    ) -> dict[str, Any]:
+        return await self.update_catalog_task(
+            task_sys_id,
+            {
+                "state": state,
+                "close_notes": close_notes,
+            },
+        )
+
+    async def get_catalog_task_tracking(self, task_sys_id: str) -> dict[str, Any]:
+        result = await self._request(
+            "GET",
+            f"/api/now/table/sc_task/{task_sys_id}",
+            params={
+                "sysparm_fields": self.CATALOG_TASK_TRACKING_FIELDS,
+                "sysparm_display_value": "true",
+            },
+        )
+
+        return result if isinstance(result, dict) else {}
+
+    async def update_catalog_task_tracking(
+        self,
+        task_sys_id: str,
+        *,
+        processed: bool | None = None,
+        job_id: str | None = None,
+        correlation_id: str | None = None,
+        decision: str | None = None,
+        last_status: str | None = None,
+        authenticated_user_upn: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Update custom ServiceNow Foundry tracking fields on sc_task.
+
+        Mirrors update_cowork_tracking's verify-after-PATCH behavior. Callers must
+        wrap this in a try/except — u_foundry_* fields are a ServiceNow-admin
+        prerequisite on sc_task and may not exist yet in every environment.
+        """
+
+        fields: dict[str, Any] = {}
+
+        if processed is not None:
+            fields["u_foundry_processed"] = "true" if processed else "false"
+
+        if job_id is not None:
+            fields["u_foundry_job_id"] = str(job_id)
+
+        if correlation_id is not None:
+            fields["u_foundry_correlation_id"] = str(correlation_id)
+
+        if decision is not None:
+            fields["u_foundry_decision"] = str(decision)
+
+        if last_status is not None:
+            fields["u_foundry_last_status"] = str(last_status)
+
+        if authenticated_user_upn is not None:
+            fields["u_authenticated_user_upn"] = str(authenticated_user_upn)
+
+        if not fields:
+            return {}
+
+        logger.info(
+            "Updating ServiceNow Foundry tracking fields. task_sys_id=%s fields=%s",
+            task_sys_id,
+            list(fields.keys()),
+        )
+
+        patch_result = await self._request(
+            "PATCH",
+            f"/api/now/table/sc_task/{task_sys_id}",
+            json=fields,
+            params={
+                "sysparm_fields": self.CATALOG_TASK_TRACKING_FIELDS,
+                "sysparm_display_value": "true",
+                "sysparm_input_display_value": "false",
+            },
+        )
+
+        patch_result_dict = patch_result if isinstance(patch_result, dict) else {}
+
+        verify_result = await self.get_catalog_task_tracking(task_sys_id)
+
+        missing_or_empty = []
+
+        for field_name, sent_value in fields.items():
+            saved_value = verify_result.get(field_name)
+
+            if saved_value in {None, ""} and str(sent_value).strip() not in {"", "None"}:
+                missing_or_empty.append(field_name)
+
+        if missing_or_empty:
+            logger.warning(
+                "ServiceNow Foundry tracking fields were not saved or not returned. "
+                "task_sys_id=%s missing_or_empty=%s. "
+                "Check that u_foundry_* fields exist on sc_task.",
+                task_sys_id,
                 missing_or_empty,
             )
 

@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_session
 from app.db.repository import Repository
 from app.services.agent_orchestration_service import AgentOrchestrationService
+from app.services.automation_runbook_client import AutomationRunbookClient
+from app.services.dl_agent_orchestration_service import DLAgentOrchestrationService
 from app.services.foundry_agent_client import FoundryAgentClient
 from app.services.graph_client import GraphClient
 from app.services.incident_processor import IncidentProcessor
@@ -25,6 +27,10 @@ def get_service_bus_client() -> ServiceBusClient:
 
 def get_foundry_agent_client() -> FoundryAgentClient:
     return FoundryAgentClient()
+
+
+def get_automation_runbook_client() -> AutomationRunbookClient:
+    return AutomationRunbookClient()
 
 
 async def get_repository(
@@ -52,4 +58,18 @@ def get_agent_orchestration_service(
         servicenow_client=sn,
         graph_client=graph,
         foundry_agent_client=foundry_agent,
+    )
+
+
+def get_dl_agent_orchestration_service(
+    repo: Repository = Depends(get_repository),
+    sn: ServiceNowClient = Depends(get_servicenow_client),
+    foundry_agent: FoundryAgentClient = Depends(get_foundry_agent_client),
+    runbook: AutomationRunbookClient = Depends(get_automation_runbook_client),
+) -> DLAgentOrchestrationService:
+    return DLAgentOrchestrationService(
+        repo=repo,
+        servicenow_client=sn,
+        foundry_agent_client=foundry_agent,
+        automation_runbook_client=runbook,
     )

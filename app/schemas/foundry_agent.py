@@ -12,6 +12,9 @@ AgentIntent = Literal[
     "kb_internal_work_note",
     "human_handoff",
     "no_action",
+    "dl_creation",
+    "dl_creation_confirmed",
+    "dl_request_more_info",
 ]
 
 RecommendedAction = Literal[
@@ -21,6 +24,9 @@ RecommendedAction = Literal[
     "add_internal_work_note",
     "handoff_to_human",
     "no_action",
+    "post_dl_approval_work_note",
+    "create_distribution_list",
+    "request_more_info",
 ]
 
 
@@ -52,6 +58,9 @@ class AgentDecision(BaseModel):
             "kb_internal_work_note": "add_internal_work_note",
             "human_handoff": "handoff_to_human",
             "no_action": "no_action",
+            "dl_creation": "post_dl_approval_work_note",
+            "dl_creation_confirmed": "create_distribution_list",
+            "dl_request_more_info": "request_more_info",
         }
 
         expected_action = expected_action_by_intent[self.intent]
@@ -65,6 +74,7 @@ class AgentDecision(BaseModel):
             "reset_password",
             "update_profile",
             "add_customer_kb_comment",
+            "create_distribution_list",
         } and not self.policySignals:
             raise ValueError(
                 "policySignals cannot be empty when automation is recommended"

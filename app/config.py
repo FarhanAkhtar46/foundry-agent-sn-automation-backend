@@ -37,6 +37,28 @@ class Settings(BaseSettings):
     SERVICE_BUS_ENABLED: bool = False
     SERVICE_BUS_CONNECTION_STRING: str | None = None
     SERVICE_BUS_QUEUE_NAME: str = "incident-automation-jobs"
+    SERVICE_BUS_CATALOG_QUEUE_NAME: str = "dl-creation-jobs"
+
+    # ===============================
+    # Azure Automation Runbook (Exchange Online DL creation)
+    # ===============================
+    AUTOMATION_RUNBOOK_ENABLED: bool = False
+    AUTOMATION_RUNBOOK_WEBHOOK_URL: str | None = None
+    AUTOMATION_RUNBOOK_TIMEOUT_SECONDS: float = 30.0
+    AUTOMATION_RUNBOOK_CALLBACK_API_KEY: str = "local-test-runbook-key"
+
+    SERVICENOW_CATALOG_TASK_STATE_CLOSED_COMPLETE: str = "Closed Complete"
+
+    DL_NAME_BLOCKED_KEYWORDS: list[str] | str = Field(
+        default_factory=lambda: ["all-staff", "all staff", "everyone", "executives", "leadership", "all-employees"]
+    )
+    DL_MAX_MEMBERS_FOR_AUTOMATION: int = 50
+    DL_APPROVAL_KEYWORDS_APPROVE: list[str] | str = Field(
+        default_factory=lambda: ["approve", "approved", "go ahead", "proceed", "yes"]
+    )
+    DL_APPROVAL_KEYWORDS_REJECT: list[str] | str = Field(
+        default_factory=lambda: ["reject", "rejected", "deny", "denied", "cancel"]
+    )
 
     GRAPH_ENABLED: bool = False
     GRAPH_TENANT_ID: str | None = None
@@ -95,6 +117,9 @@ class Settings(BaseSettings):
         "AUTOMATION_ALLOWED_ASSIGNMENT_GROUPS",
         "AUTOMATION_BLOCKED_PRIORITIES",
         "SERVICENOW_STATE_NEW_VALUES",
+        "DL_NAME_BLOCKED_KEYWORDS",
+        "DL_APPROVAL_KEYWORDS_APPROVE",
+        "DL_APPROVAL_KEYWORDS_REJECT",
         mode="before",
     )
     @classmethod

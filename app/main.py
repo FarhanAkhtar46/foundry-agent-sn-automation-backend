@@ -5,6 +5,9 @@ from app.config import settings
 from app.db.database import dispose_db, init_db
 from app.mcp.server import router as mcp_router
 from app.routes.agent_orchestration import router as agent_router
+from app.routes.automation_callback import router as automation_callback_router
+from app.routes.catalog_agent_orchestration import router as catalog_agent_router
+from app.routes.catalog_webhook import router as catalog_webhook_router
 from app.routes.cowork_tools import router as cowork_router
 from app.routes.health import router as health_router
 from app.routes.servicenow_webhook import router as servicenow_router
@@ -45,8 +48,11 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(servicenow_router, prefix="/api/servicenow")
+    app.include_router(catalog_webhook_router, prefix="/api/servicenow")
     app.include_router(cowork_router, prefix="/api/cowork")
     app.include_router(agent_router, prefix="/api")
+    app.include_router(catalog_agent_router, prefix="/api")
+    app.include_router(automation_callback_router, prefix="/api")
     app.include_router(mcp_router)
 
     @app.on_event("startup")
