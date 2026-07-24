@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -63,10 +64,21 @@ class CatalogTaskProcessor:
                     "correlation_id": correlation_id,
                 }
 
+            # CatalogTaskContextBuilder can't re-derive the original DL request
+            # from ServiceNow on this round - it must come from what was
+            # persisted on the job when the webhook first created it.
+            dl_request_override = None
+            if job.dl_request_json:
+                try:
+                    dl_request_override = json.loads(job.dl_request_json)
+                except (TypeError, ValueError):
+                    dl_request_override = None
+
             return await dl_agent_orchestration_service.process_job(
                 task_sys_id=task_sys_id,
                 job_id=str(job.id),
                 correlation_id=correlation_id,
+                dl_request_override=dl_request_override,
                 approval_confirmed=True,
             )
 

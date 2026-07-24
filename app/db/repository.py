@@ -23,6 +23,7 @@ class Repository:
         status: str = "queued",
         intent: str | None = None,
         failure_reason: str | None = None,
+        dl_request_json: str | None = None,
     ) -> AutomationJob:
         job = AutomationJob(
             incident_sys_id=incident_sys_id,
@@ -32,6 +33,7 @@ class Repository:
             intent=intent,
             correlation_id=correlation_id,
             failure_reason=failure_reason,
+            dl_request_json=dl_request_json,
         )
         self.session.add(job)
         await self.session.commit()

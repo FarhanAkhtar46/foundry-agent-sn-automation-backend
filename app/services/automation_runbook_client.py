@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 
 from app.config import settings
+from app.services.dl_powershell_script_builder import build_create_dl_powershell_script
 from app.services.exceptions import ExternalServiceDisabledError, ExternalServiceError
 from app.utils.sanitization import sanitize_error
 
@@ -59,6 +60,19 @@ class AutomationRunbookClient:
             "members": members,
             "allow_external_senders": allow_external_senders,
             "correlation_id": correlation_id,
+            # Informational only - the Runbook is expected to use the structured
+            # fields above, not eval this text. Included so the Automation job
+            # history shows exactly what the human approved.
+            "powershell_preview": build_create_dl_powershell_script(
+                {
+                    "display_name": display_name,
+                    "mail_nickname": mail_nickname,
+                    "justification": description,
+                    "owners": owners,
+                    "members": members,
+                    "allow_external_senders": allow_external_senders,
+                }
+            ),
         }
 
         async def send(client: httpx.AsyncClient) -> dict[str, Any]:

@@ -176,14 +176,22 @@ Exchange Online without a human in the loop:
    `post_dl_approval_work_note`. The backend policy-checks the DL request
    (blocked keywords, member limits, structural validity) and, if it passes,
    posts a ServiceNow work note describing the proposed DL for a human
-   approver.
+   approver. The work note also includes the exact Exchange Online
+   PowerShell (`New-DistributionGroup` / `Add-DistributionGroupMember` /
+   `Set-DistributionGroup`) that will run if approved, rendered by
+   `app/services/dl_powershell_script_builder.py` from the same `dl_request`
+   fields sent to the Runbook — so the preview can't drift from what
+   executes.
 2. **Human approval.** A person replies on the catalog task (e.g.
    "approve"). The `catalog-task-comments` webhook detects this and marks
    the job `awaiting_approval` → confirmed.
 3. **Round 2 — execute.** The agent is re-invoked with
    `approvalConfirmed: true`, calls `executeDLAction` with
    `create_distribution_list`, and the backend triggers the Azure Automation
-   Runbook.
+   Runbook (`app/services/automation_runbook_client.py`, fire-and-forget
+   webhook call). The Runbook itself is an Azure resource, not part of this
+   repo — see `runbooks/Create-DistributionList.ps1` and
+   `docs/dl-automation-runbook-setup.md` for the script and setup steps.
 4. **Async result.** The runbook calls back `POST
    /api/automation/dl-callback` with the outcome. The backend closes the
    catalog task and records the DL's SMTP address on success, or marks the

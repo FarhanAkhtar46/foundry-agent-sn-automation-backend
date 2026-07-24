@@ -9,6 +9,7 @@ from app.services.automation_runbook_client import AutomationRunbookClient
 from app.services.catalog_task_context_builder import CatalogTaskContextBuilder
 from app.services.dl_fulfillment_service import DLFulfillmentService
 from app.services.dl_policy_validator import DLPolicyValidator
+from app.services.dl_powershell_script_builder import build_create_dl_powershell_script
 from app.services.foundry_agent_client import FoundryAgentClient
 from app.services.policy_engine import PolicyResult
 from app.services.servicenow_client import ServiceNowClient
@@ -250,6 +251,19 @@ class DLAgentOrchestrationService:
                 f"Owners: {', '.join(dl_request.get('owners') or [])}\n"
                 f"Members: {', '.join(dl_request.get('members') or [])}\n"
                 "Reply APPROVE to proceed or REJECT to cancel."
+            )
+
+            # Attach the exact Exchange Online PowerShell the Runbook will run if
+            # approved, built from the same dl_request fields the Runbook trigger
+            # payload uses (AutomationRunbookClient.trigger_create_distribution_list),
+            # so what the human reviews can't drift from what actually executes.
+            script_preview = build_create_dl_powershell_script(dl_request)
+            note = (
+                f"{note}\n\n"
+                "PowerShell to be run against Exchange Online if approved:\n"
+                "-----\n"
+                f"{script_preview}\n"
+                "-----"
             )
 
             await self.sn.add_catalog_task_work_note(task_sys_id, note)

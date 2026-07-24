@@ -29,6 +29,11 @@ class AutomationJob(Base):
     correlation_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # JSON-serialized ParsedDLRequest, captured at webhook-receive time for the DL
+    # creation path. CatalogTaskContextBuilder cannot re-derive this from
+    # ServiceNow on round 2 (approval), so it must be persisted here and re-supplied
+    # as dl_request_override when the job is re-processed after human approval.
+    dl_request_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.schemas.catalog import DLRequestInfo, parse_dl_request
+from app.schemas.catalog import DLRequestInfo, ParsedDLRequest, parse_dl_request
 
 
 class CatalogTaskContextBuilder:
@@ -28,7 +28,14 @@ class CatalogTaskContextBuilder:
         task = await self.sn.get_catalog_task(task_sys_id)
 
         if dl_request_override is not None:
-            parsed = parse_dl_request(DLRequestInfo.model_validate(dl_request_override))
+            # dl_request_override is already ParsedDLRequest-shaped (display_name,
+            # mail_nickname, owners, members, ...) - the same shape stored on the
+            # job at webhook time and used everywhere downstream (agent payload,
+            # Runbook trigger, policy validator). It is NOT the raw ServiceNow
+            # DLRequestInfo webhook shape, so it must not be round-tripped through
+            # DLRequestInfo/parse_dl_request - their field names don't match and
+            # doing so silently produces an empty dlRequest.
+            parsed = ParsedDLRequest.model_validate(dl_request_override)
         else:
             parsed = parse_dl_request(DLRequestInfo())
 

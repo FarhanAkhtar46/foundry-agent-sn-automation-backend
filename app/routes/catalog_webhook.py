@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
 
@@ -117,6 +118,7 @@ async def receive_catalog_task_webhook(
         source="servicenow_catalog_dl_webhook",
         status="queued",
         correlation_id=correlation_id,
+        dl_request_json=json.dumps(parsed_dl_request.model_dump()),
     )
 
     await repo.create_policy_decision(
