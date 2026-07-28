@@ -74,13 +74,17 @@ class CatalogTaskProcessor:
                 except (TypeError, ValueError):
                     dl_request_override = None
 
-            return await dl_agent_orchestration_service.process_job(
+            result = await dl_agent_orchestration_service.process_job(
                 task_sys_id=task_sys_id,
                 job_id=str(job.id),
                 correlation_id=correlation_id,
                 dl_request_override=dl_request_override,
                 approval_confirmed=True,
             )
+            # process_job returns an AgentProcessResult model, but this method's
+            # (and the route's) declared return type is dict[str, Any] - FastAPI's
+            # implicit response validation rejects a raw model instance there.
+            return result.model_dump()
 
         if self._is_rejection(latest_comment):
             await self.sn.add_catalog_task_work_note(

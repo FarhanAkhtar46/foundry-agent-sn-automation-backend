@@ -10,6 +10,17 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./test.db")
 os.environ.setdefault("COWORK_API_KEY", "local-test-key")
 
+# Force-disable every side-effecting external integration for the test run,
+# overriding (not just defaulting) whatever the developer's real .env has -
+# tests must never be able to reach live Service Bus / Automation Runbook /
+# Graph / Foundry Agent regardless of local dev configuration. Without this,
+# running pytest in a dev environment configured for real end-to-end testing
+# silently sends real messages/requests to live external systems.
+os.environ["SERVICE_BUS_ENABLED"] = "false"
+os.environ["AUTOMATION_RUNBOOK_ENABLED"] = "false"
+os.environ["GRAPH_ENABLED"] = "false"
+os.environ["FOUNDRY_AGENT_ENABLED"] = "false"
+
 from app.db.database import get_session
 from app.db.models import Base
 from app.main import app
