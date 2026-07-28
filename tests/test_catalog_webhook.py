@@ -1,5 +1,8 @@
 import pytest
 
+from app.dependencies import get_servicenow_client
+from app.main import app
+
 
 def _payload(sys_id: str = "task-1", number: str = "SCTASK0000001") -> dict:
     return {
@@ -89,3 +92,28 @@ async def test_catalog_webhook_creates_and_dedupes_job(async_client):
     )
     assert r2.status_code == 200
     assert r2.json()["status"] == "duplicate"
+
+
+@pytest.mark.asyncio
+async def test_catalog_webhook_resolves_display_name_owner_to_email(async_client):
+    class FakeSNUserLookup:
+        async def find_user_email_by_name(self, display_name):
+            if display_name == "Farhan Akhtar":
+                return "farhan.akhtar@example.com"
+            return None
+
+    app.dependency_overrides[get_servicenow_client] = lambda: FakeSNUserLookup()
+    try:
+        payload = _payload(sys_id="task-4", number="SCTASK0000004")
+        payload["dl_request"]["primary_owner"] = "Farhan Akhtar"
+        payload["dl_request"]["initial_members"] = "Unknown Person, a@example.com"
+
+        r = await async_client.post(
+            "/api/servicenow/webhook/catalog-tasks",
+            json=payload,
+            headers={"x-api-key": "local-test-key"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] in {"queued", "queued_local"}
+    finally:
+        del app.dependency_overrides[get_servicenow_client]

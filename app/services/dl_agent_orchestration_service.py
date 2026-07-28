@@ -266,6 +266,22 @@ class DLAgentOrchestrationService:
                 "-----"
             )
 
+            # Owners/members that don't look like an email/UPN could not be
+            # resolved against ServiceNow (see dl_identity_resolver) and will
+            # likely be rejected by Exchange Online if approved as-is.
+            unresolvable = [
+                identity
+                for identity in (dl_request.get("owners") or []) + (dl_request.get("members") or [])
+                if "@" not in identity
+            ]
+            if unresolvable:
+                note = (
+                    f"{note}\n\n"
+                    "WARNING: could not resolve the following to an email/UPN - "
+                    "Exchange Online will likely reject them if approved as-is:\n"
+                    f"{', '.join(unresolvable)}"
+                )
+
             await self.sn.add_catalog_task_work_note(task_sys_id, note)
             await self.repo.update_job_status(job_id, "awaiting_approval")
 

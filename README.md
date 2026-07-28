@@ -171,17 +171,25 @@ curl -X POST http://localhost:8000/mcp ^
 The DL creation path is deliberately two-round, so nothing is created in
 Exchange Online without a human in the loop:
 
-1. **Round 1 — propose.** The Foundry Hosted Agent calls
-   `getCatalogTaskContext` → `validateDLAction` → `executeDLAction` with
-   `post_dl_approval_work_note`. The backend policy-checks the DL request
-   (blocked keywords, member limits, structural validity) and, if it passes,
-   posts a ServiceNow work note describing the proposed DL for a human
-   approver. The work note also includes the exact Exchange Online
-   PowerShell (`New-DistributionGroup` / `Add-DistributionGroupMember` /
+1. **Round 1 — propose.** The DL catalog webhook resolves owner/member
+   display names (as submitted through the ServiceNow catalog form, e.g.
+   "Farhan Akhtar") into emails via a ServiceNow `sys_user` lookup
+   (`app/services/dl_identity_resolver.py`), since Exchange Online's
+   `-ManagedBy`/`Add-DistributionGroupMember` need a resolvable identity, not
+   a display name. Anything already shaped like an email is passed through
+   unchanged; anything that can't be resolved is left as-is and flagged. The
+   Foundry Hosted Agent then calls `getCatalogTaskContext` →
+   `validateDLAction` → `executeDLAction` with `post_dl_approval_work_note`.
+   The backend policy-checks the DL request (blocked keywords, member
+   limits, structural validity) and, if it passes, posts a ServiceNow work
+   note describing the proposed DL for a human approver, with a warning
+   block listing any owners/members that couldn't be resolved to an email.
+   The work note also includes the exact Exchange Online PowerShell
+   (`New-DistributionGroup` / `Add-DistributionGroupMember` /
    `Set-DistributionGroup`) that will run if approved, rendered by
-   `app/services/dl_powershell_script_builder.py` from the same `dl_request`
-   fields sent to the Runbook — so the preview can't drift from what
-   executes.
+   `app/services/dl_powershell_script_builder.py` from the same (already
+   email-resolved) `dl_request` fields sent to the Runbook — so the preview
+   can't drift from what executes.
 2. **Human approval.** A person replies on the catalog task (e.g.
    "approve"). The `catalog-task-comments` webhook detects this and marks
    the job `awaiting_approval` → confirmed.

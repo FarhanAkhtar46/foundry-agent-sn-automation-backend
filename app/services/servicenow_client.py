@@ -167,6 +167,38 @@ class ServiceNowClient:
         result = await self._request("GET", f"/api/now/table/sys_user/{user_sys_id}")
         return result if isinstance(result, dict) else {}
 
+    async def find_user_email_by_name(self, display_name: str) -> str | None:
+        """
+        Looks up a sys_user by their display name and returns their email.
+
+        Used to resolve DL owner/member fields submitted as free-text display
+        names (e.g. "Farhan Akhtar") into Exchange-Online-resolvable
+        identities, since ServiceNow's DL catalog form captures these as
+        plain text rather than sys_user reference fields.
+        """
+        safe_name = (display_name or "").strip().replace("^", " ").replace("=", " ")
+
+        if not safe_name:
+            return None
+
+        result = await self._request(
+            "GET",
+            "/api/now/table/sys_user",
+            params={
+                "sysparm_query": f"nameLIKE{safe_name}^active=true",
+                "sysparm_limit": "1",
+                "sysparm_fields": "email,name,user_name",
+            },
+        )
+
+        items = result if isinstance(result, list) else (result or {}).get("result")
+
+        if not isinstance(items, list) or not items:
+            return None
+
+        email = str(items[0].get("email") or "").strip()
+        return email or None
+
     def _extract_kb_search_terms(
         self,
         query: str,

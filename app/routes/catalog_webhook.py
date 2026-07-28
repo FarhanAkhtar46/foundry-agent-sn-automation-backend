@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.auth.request_auth import validate_api_key
 from app.db.repository import Repository
-from app.dependencies import get_repository, get_service_bus_client
+from app.dependencies import get_repository, get_service_bus_client, get_servicenow_client
 from app.schemas.catalog import (
     CatalogTaskCommentWebhookPayload,
     CatalogTaskWebhookResponse,
@@ -18,6 +18,7 @@ from app.schemas.catalog import (
 from app.services.audit_service import AuditService
 from app.services.catalog_task_processor import CatalogTaskProcessor
 from app.services.dl_agent_orchestration_service import DLAgentOrchestrationService
+from app.services.dl_identity_resolver import resolve_dl_participant_emails
 from app.services.dl_policy_validator import DLPolicyValidator
 from app.services.foundry_agent_client import FoundryAgentClient
 from app.services.service_bus_client import ServiceBusClient
@@ -69,6 +70,7 @@ async def receive_catalog_task_webhook(
     request: Request,
     repo: Repository = Depends(get_repository),
     service_bus: ServiceBusClient = Depends(get_service_bus_client),
+    sn: ServiceNowClient = Depends(get_servicenow_client),
 ) -> CatalogTaskWebhookResponse:
     correlation_id = payload.correlation_id or request.state.correlation_id
     task_sys_id = payload.task.sys_id
@@ -110,6 +112,7 @@ async def receive_catalog_task_webhook(
         )
 
     parsed_dl_request = parse_dl_request(payload.dl_request)
+    parsed_dl_request, unresolved_dl_identities = await resolve_dl_participant_emails(parsed_dl_request, sn)
     policy = DLPolicyValidator().precheck_webhook_payload(parsed_dl_request.model_dump())
 
     job = await repo.create_job(
@@ -141,6 +144,7 @@ async def receive_catalog_task_webhook(
             "ritm_number": payload.ritm.number,
             "dl_request": parsed_dl_request.model_dump(),
             "precheck": policy.model_dump(),
+            "unresolved_dl_identities": unresolved_dl_identities,
         },
     )
 
