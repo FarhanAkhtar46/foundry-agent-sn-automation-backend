@@ -25,17 +25,36 @@
     }
 
 .NOTES
-    Auth: uses the Automation Account's system-assigned Managed Identity against
-    Exchange Online (Connect-ExchangeOnline -ManagedIdentity). No certificate to
-    manage/rotate. The managed identity needs an Exchange Online role assignment
-    scoped to Distribution Groups - see docs/dl-automation-runbook-setup.md.
+    Auth: certificate-based app-only auth (Connect-ExchangeOnline -AppId
+    -Certificate), NOT managed identity. The Automation Account's managed
+    identity can't be used here because it lives in the NATHCORP tenant and
+    Exchange Online for this org lives in the CDX tenant
+    (M365B869708.onmicrosoft.com) - a managed identity cannot authenticate
+    cross-tenant, and the operator does not have Exchange/Entra admin rights
+    in NATHCORP to work around it. Instead, an App Registration
+    ("dl-automation-exo") was created directly in the CDX tenant (Entra ID is
+    free/independent of Azure subscriptions, and the operator is an M365
+    admin there), authenticated with a self-signed certificate uploaded to
+    that App Registration and granted the Exchange.ManageAsApp application
+    permission plus an Exchange "Distribution Groups" management role. The
+    certificate's .pfx is imported into this Automation Account's own
+    Certificates store (Shared Resources > Certificates) so the runbook can
+    load it at runtime via Get-AutomationCertificate - see
+    docs/dl-automation-runbook-setup.md for the full setup (Path B).
 
     Required Automation Account variables (create under Automation Account >
     Shared Resources > Variables):
       - BackendBaseUrl        (String)  e.g. https://<your-dev-tunnel-or-prod-host>
       - DlCallbackApiKey      (String, Encrypted) must match backend's
                                AUTOMATION_RUNBOOK_CALLBACK_API_KEY
-      - ExchangeOrganization  (String)  e.g. yourtenant.onmicrosoft.com
+      - ExchangeOrganization  (String)  CDX tenant domain,
+                               e.g. M365B869708.onmicrosoft.com
+      - ExoAppId              (String)  Application (client) ID of the
+                               "dl-automation-exo" App Registration in CDX
+
+    Required Automation Account certificate (create under Automation Account >
+    Shared Resources > Certificates):
+      - ExoCertificate        the dl-automation-exo .pfx (see setup doc)
 
     Required module: ExchangeOnlineManagement (import into the Automation
     Account's Modules gallery before publishing this runbook).
@@ -79,6 +98,8 @@ function Send-DLCallback {
 $backendBaseUrl = Get-AutomationVariable -Name "BackendBaseUrl"
 $callbackApiKey = Get-AutomationVariable -Name "DlCallbackApiKey"
 $exchangeOrg = Get-AutomationVariable -Name "ExchangeOrganization"
+$exoAppId = Get-AutomationVariable -Name "ExoAppId"
+$exoCert = Get-AutomationCertificate -Name "ExoCertificate"
 
 $payload = $WebhookData.RequestBody | ConvertFrom-Json
 
@@ -93,7 +114,11 @@ $members = @($payload.members)
 $requireSenderAuth = -not [bool]$payload.allow_external_senders
 
 try {
-    Connect-ExchangeOnline -ManagedIdentity -Organization $exchangeOrg
+    Connect-ExchangeOnline `
+        -AppId $exoAppId `
+        -Certificate $exoCert `
+        -Organization $exchangeOrg `
+        -ShowBanner:$false
 
     $newGroupParams = @{
         Name  = $displayName
